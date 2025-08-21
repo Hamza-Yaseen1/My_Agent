@@ -1,0 +1,54 @@
+import chainlit as cl
+from dotenv import load_dotenv
+import os as ao
+from agents import AsyncOpenAI,OpenAIChatCompletionsModel,RunConfig,Agent,Runner
+
+
+
+load_dotenv()
+gemini_Api_key = ao.getenv("GEMINI_API_KEY")
+
+
+external_client = AsyncOpenAI(
+    api_key = gemini_Api_key,
+    base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
+)
+model = OpenAIChatCompletionsModel(
+    model = "gemini-2.0-flash",
+    openai_client = external_client
+)
+config = RunConfig(
+    model = model,
+    model_provider=external_client,
+    tracing_disabled=True
+)
+agent = Agent(
+    name = "Assistant",
+    instructions = "You are a helpful assistan"
+)
+# for Chat history
+@cl.on_chat_start
+async def handle_chat_start():
+    cl.user_session.set("history",[])
+    await cl.Message(content="Hello! I'm Hamza's Assistant. ").send()
+
+
+
+@cl.on_message
+async def main(message: cl.Message):
+    history = cl.user_session.get("history")
+    
+    history.append({"role": "user", "content": message.content})
+    result = await Runner.run(
+        input=history,
+        run_config=config,
+        starting_agent=agent
+    )
+    history.append({"role": "assistant", "content": result.final_output})
+    cl.user_session.set("history", history)
+
+    # Our custom logic goes here...
+    # Send a fake response back to the user
+    await cl.Message(
+        content=result.final_output
+    ).send()
