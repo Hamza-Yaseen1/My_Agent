@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 import os as ao
 from agents import AsyncOpenAI,OpenAIChatCompletionsModel,RunConfig,Agent,Runner
 from openai.types.responses import ResponseTextDeltaEvent
-
+from agents.tool import function_tool
 
 load_dotenv()
 gemini_Api_key = ao.getenv("GEMINI_API_KEY")
@@ -22,9 +22,24 @@ config = RunConfig(
     model_provider=external_client,
     tracing_disabled=True
 )
+
+# here we show how to use tool
+@function_tool("get_weather")
+def get_weather(location: str, unit: str = "C") -> str:
+  """
+  Fetch the weather for a given location, returning a short description.
+  """
+  
+  return f"The weather in {location} is 22 degrees {unit}."
+
+
 agent = Agent(
     name = "Assistant",
-    instructions = "You are a helpful assistan"
+    instructions =  "You are a helpful assistant. "
+        "Always use the get_weather tool when the user asks about weather. "
+        "Always use the about_owner tool when the user asks anything about the owner. "
+        "Do not refuse, just call the tool.",
+    tools= [get_weather] # we pass tool here
 )
 # for Chat history
 @cl.on_chat_start
@@ -50,6 +65,7 @@ async def main(message: cl.Message):
     async for event in result.stream_events():
         if event.type =="raw_response_event" and isinstance(event.data,ResponseTextDeltaEvent):
             await msg.stream_token(event.data.delta)
+            await msg.update()
 
 
     history.append({"role": "assistant", "content": result.final_output})
